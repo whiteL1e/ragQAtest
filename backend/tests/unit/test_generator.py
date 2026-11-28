@@ -1,0 +1,85 @@
+from app.llm.prompts import REFUSAL_TEXT
+from app.rag.generator import GroundedGenerator
+from app.rag.types import RetrievalResult
+
+
+async def collect(generator, question, result, bundle, history=None):
+    events = []
+    async for event in generator:
+        events.append(event)
+    return events
+
+
+def make_result(stub_chunk, score=0.9, query_type="factoid"):
+    item = stub_chunk("c1", "退款政策适用于七天内。", score=score)
+    return RetrievalResult(candidates=[item], selected=[item], query_type=query_type)
+
+
+async def test_normal_generation_has_citation(fake_llm, context_bundle, stub_chunk):
+    generator = GroundedGenerator(fake_llm, score_threshold=0.25)
+    events = [
+        event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
+    ]
+    assert events[-1].type == "done"
+    answer = events[-1].answer
+    assert answer.refused is False
+    assert len(answer.citations) == 1
+    assert answer.mode == "llm"
+
+
+async def test_insufficient_sentinel_becomes_refusal(context_bundle, stub_chunk):
+    from tests.conftest import FakeLLM
+
+    generator = GroundedGenerator(FakeLLM("insufficient"), score_threshold=0.25)
+    events = [
+        event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
+    ]
+    answer = events[-1].answer
+    assert answer.refused is True
+    assert answer.text == REFUSAL_TEXT
+
+
+async def test_low_score_refuses_without_calling_llm(context_bundle, stub_chunk):
+    from tests.conftest import FakeLLM
+
+    llm = FakeLLM()
+    generator = GroundedGenerator(llm, score_threshold=0.95)
+    events = [
+        event
+        async for event in generator.generate(
+            "问题", make_result(stub_chunk, score=0.5), context_bundle
+        )
+    ]
+    assert events[-1].answer.refused is True
+    assert llm.calls == 0
+
+
+async def test_extractive_mode_without_llm(context_bundle, stub_chunk):
+    generator = GroundedGenerator(None, score_threshold=0.25, llm_mode="extractive")
+    events = [
+        event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
+    ]
+    answer = events[-1].answer
+    assert answer.mode == "extractive"
+    assert answer.citations
+    assert answer.refused is False
+
+
+async def test_answer_without_citation_is_refused(context_bundle, stub_chunk):
+    from tests.conftest import FakeLLM
+
+    generator = GroundedGenerator(FakeLLM("no_citation"), score_threshold=0.25)
+    events = [
+        event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
+    ]
+    assert events[-1].answer.refused is True
+
+
+async def test_chitchat_has_no_citations(context_bundle, stub_chunk, fake_llm):
+    generator = GroundedGenerator(fake_llm, score_threshold=0.25)
+    result = RetrievalResult(query_type="chitchat")
+    events = [event async for event in generator.generate("你好", result, context_bundle)]
+    answer = events[-1].answer
+    assert answer.mode == "chitchat"
+    assert answer.refused is False
+    assert answer.citations == []

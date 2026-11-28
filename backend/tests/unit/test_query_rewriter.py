@@ -1,0 +1,60 @@
+import json
+
+from app.rag.query_rewriter import QueryRewriter, heuristic_rewrite
+
+
+async def test_llm_rewrite_returns_parsed_json(fake_llm):
+    rewriter = QueryRewriter(fake_llm)
+    result = await rewriter.rewrite("RAG 是什么？", [])
+    assert result.rewritten_query == "RAG 是什么？"
+    assert result.query_type in {"factoid", "comparison", "exact", "chitchat"}
+
+
+async def test_invalid_json_falls_back():
+    class BadLLM:
+        available = True
+
+        async def complete(self, messages, **kwargs):
+            return "not json"
+
+    result = await QueryRewriter(BadLLM()).rewrite(
+        "它有哪些步骤", [{"role": "user", "content": "RAG 是什么"}]
+    )
+    assert "RAG 是什么" in result.rewritten_query
+
+
+async def test_llm_error_falls_back():
+    class ErrorLLM:
+        available = True
+
+        async def complete(self, messages, **kwargs):
+            raise RuntimeError("down")
+
+    result = await QueryRewriter(ErrorLLM()).rewrite("问题", [])
+    assert result.rewritten_query == "问题"
+
+
+def test_heuristic_resolves_pronoun():
+    result = heuristic_rewrite("它有哪些步骤", [{"role": "user", "content": "RAG 是什么"}])
+    assert "RAG 是什么" in result.rewritten_query
+    assert result.query_type == "factoid"
+
+
+def test_heuristic_exact_detection():
+    assert heuristic_rewrite('"退款政策"').query_type == "exact"
+    assert heuristic_rewrite("文档分块").query_type == "exact"
+    assert heuristic_rewrite("文档分块是什么").query_type == "factoid"
+
+
+def test_parsing_enforces_limits():
+    payload = json.dumps(
+        {
+            "rewritten_query": "查询",
+            "query_type": "unknown",
+            "sub_queries": ["1", "2", "3", "4"],
+        }
+    )
+    parsed = QueryRewriter._parse(payload)
+    assert parsed is not None
+    assert parsed.query_type == "factoid"
+    assert len(parsed.sub_queries) == 3
