@@ -14,9 +14,13 @@ try {
     if ($Fix) {
         & $python -m ruff check --fix backend eval
         & $python -m ruff format backend eval
+        & $python -m ruff check --fix --config backend\pyproject.toml frontend
+        & $python -m ruff format --config backend\pyproject.toml frontend
     } else {
         & $python -m ruff check backend eval
         & $python -m ruff format --check backend eval
+        & $python -m ruff check --config backend\pyproject.toml frontend
+        & $python -m ruff format --check --config backend\pyproject.toml frontend
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Push-Location backend
