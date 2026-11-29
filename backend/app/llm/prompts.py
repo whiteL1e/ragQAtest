@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from app.rag.types import ContextBundle
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.rag.types import ContextBundle
 
 INSUFFICIENT_SENTINEL = "INSUFFICIENT_EVIDENCE"
 
