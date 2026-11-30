@@ -17,8 +17,8 @@ COPY scripts ./scripts
 RUN pip install .
 
 RUN useradd --create-home --shell /bin/bash appuser \
-    && mkdir -p /app/data/uploads \
-    && chown -R appuser:appuser /app
+    && mkdir -p /app/data/uploads /models/hf \
+    && chown -R appuser:appuser /app /models
 USER appuser
 
 EXPOSE 8000
