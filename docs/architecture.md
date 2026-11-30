@@ -15,6 +15,7 @@
 6. 去重：文件级 SHA-256；文档内 `content_hash` 去重；跨文档重复块保留并计数。
 7. 单个 SQLite 事务写 `documents` 与 `chunks`；SQLite 是唯一事实源。
 8. `IndexPipeline` 批量编码 dense（BGE-M3）与 sparse（jieba + BM25），写入 Qdrant（批量 64、`wait=True`）。
+9. 精确匹配通道是进程内索引；通过上传 API 入库会即时刷新，使用 `scripts/ingest_corpus.py` 批量入库后需重启后端才能加载新块。
 
 ### 检索
 

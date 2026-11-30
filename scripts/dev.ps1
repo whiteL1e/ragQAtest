@@ -22,8 +22,8 @@ try {
 
     Write-Host "Starting backend on http://localhost:8000 ..."
     Start-Process -FilePath $python `
-        -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload" `
-        -WorkingDirectory (Join-Path $root "backend")
+        -ArgumentList "-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--reload-dir", "backend", "--host", "0.0.0.0", "--port", "8000", "--reload" `
+        -WorkingDirectory $root
 
     Write-Host "Starting frontend on http://localhost:8501 ..."
     Start-Process -FilePath $python `

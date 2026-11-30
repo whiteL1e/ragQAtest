@@ -78,23 +78,27 @@ docker compose up -d --build
 - 健康检查：<http://localhost:8000/api/health>
 - Qdrant：<http://localhost:6333/dashboard>
 
-首次启动会下载 BGE-M3 与 reranker 模型（合计数 GB），已通过 `HF_ENDPOINT=https://hf-mirror.com` 配置镜像；模型缓存在 `hf_cache` 卷中，后续启动无需重复下载。
+首次启动会下载 BGE-M3 与 reranker 模型（合计约 4–5 GB），已通过 `HF_ENDPOINT=https://hf-mirror.com` 配置镜像；模型缓存在 `hf_cache` 卷中，后续启动无需重复下载。
 
 把仓库根目录的 10 个章节入库（`/corpus` 是只读挂载的仓库根目录）：
 
 ```powershell
 docker compose exec backend python -m scripts.ingest_corpus --path /corpus --json
+docker compose restart backend
 ```
 
 也可以先把章节复制到 `data/uploads`，再执行：
 
 ```powershell
 docker compose exec backend python -m scripts.ingest_corpus --path /app/data/uploads --json
+docker compose restart backend
 ```
+
+> 批量入库由独立进程完成，重启后端后才会把新块加载进内存精确匹配索引；通过上传 API 入库时无需重启。
 
 ### 方式二：本地运行
 
-前置条件：Python 3.11+、可访问的 Qdrant（`docker compose up -d qdrant`）。
+前置条件：Python 3.11+、可访问的 Qdrant（`docker compose up -d qdrant`）。以下命令都在仓库根执行，确保根目录 `.env` 被读取。
 
 ```powershell
 python -m venv .venv
@@ -106,19 +110,19 @@ Copy-Item .env.example .env
 docker compose up -d qdrant
 
 # 终端 2：API
-Set-Location backend
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --app-dir backend --reload-dir backend --host 0.0.0.0 --port 8000 --reload
 
 # 终端 3：前端（可选）
 pip install -r frontend/requirements.txt
 streamlit run frontend/app.py
 ```
 
-入库书稿（从仓库根执行，或 `cd backend` 后用 `--path ..`）：
+入库书稿：
 
 ```powershell
-Set-Location backend
-python -m scripts.ingest_corpus --path .. --json
+$env:PYTHONPATH = "backend"
+python backend/scripts/ingest_corpus.py --path . --json
+# 批量入库后重启 uvicorn，让精确匹配索引加载新块
 ```
 
 ## 配置
