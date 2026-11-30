@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import AsyncIterator
 
@@ -16,6 +17,42 @@ from app.llm.prompts import (
 )
 from app.rag.citations import validate
 from app.rag.types import ContextBundle, GeneratedAnswer, GenerationEvent, RetrievalResult
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?；;])")
+_NON_WORD = re.compile(r"[^\w\u4e00-\u9fff]")
+_MAX_SNIPPET_CHARS = 220
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split a chunk into sentences while keeping the trailing punctuation."""
+    compact = re.sub(r"\s+", " ", text or "").strip()
+    if not compact:
+        return []
+    return [part.strip() for part in _SENTENCE_SPLIT.split(compact) if part.strip()]
+
+
+def _bigrams(text: str) -> set[str]:
+    compact = _NON_WORD.sub("", (text or "").lower())
+    return {compact[index : index + 2] for index in range(len(compact) - 1)}
+
+
+def select_sentences(question: str, sentences: list[str], limit: int = 2) -> list[str]:
+    """Pick the sentences that overlap most with the question, keeping source order."""
+    if not sentences:
+        return []
+    query = _bigrams(question)
+    if not query:
+        return sentences[:limit]
+    scored = [
+        (len(query & _bigrams(sentence)), -position, sentence)
+        for position, sentence in enumerate(sentences)
+    ]
+    scored.sort(reverse=True)
+    chosen = [entry for entry in scored[:limit] if entry[0] > 0]
+    if not chosen:
+        return sentences[:limit]
+    chosen.sort(key=lambda entry: -entry[1])
+    return [entry[2] for entry in chosen]
 
 
 class GroundedGenerator:
@@ -69,7 +106,7 @@ class GroundedGenerator:
             return
 
         if not self._llm_ready:
-            answer = self._extractive(bundle, started)
+            answer = self._extractive(bundle, started, question)
             yield GenerationEvent(type="delta", text=answer.text)
             yield GenerationEvent(type="done", answer=answer)
             return
@@ -86,14 +123,14 @@ class GroundedGenerator:
                 accumulated += delta
                 yield GenerationEvent(type="delta", text=delta)
         except LLMUnavailable:
-            answer = self._extractive(bundle, started)
+            answer = self._extractive(bundle, started, question)
             yield GenerationEvent(type="delta", text=answer.text)
             yield GenerationEvent(type="done", answer=answer)
             return
         except Exception as exc:
             log_event("generation_llm_error", error=str(exc))
             if not produced:
-                answer = self._extractive(bundle, started)
+                answer = self._extractive(bundle, started, question)
                 yield GenerationEvent(type="delta", text=answer.text)
                 yield GenerationEvent(type="done", answer=answer)
                 return
@@ -150,13 +187,16 @@ class GroundedGenerator:
             ),
         )
 
-    def _extractive(self, bundle: ContextBundle, started: float) -> GeneratedAnswer:
+    def _extractive(
+        self, bundle: ContextBundle, started: float, question: str = ""
+    ) -> GeneratedAnswer:
         parts = ["根据知识库中的相关内容："]
         for item in bundle.items[:3]:
-            snippet = item.text.strip().replace("\n", " ")
-            if len(snippet) > 220:
-                snippet = snippet[:220] + "…"
-            parts.append(f"- {snippet} [{item.index}]")
+            for sentence in select_sentences(question, split_sentences(item.text)):
+                snippet = sentence
+                if len(snippet) > _MAX_SNIPPET_CHARS:
+                    snippet = snippet[:_MAX_SNIPPET_CHARS] + "…"
+                parts.append(f"- {snippet} [{item.index}]")
         text = "\n".join(parts)
         clean_text, citations, refused = validate(text, bundle)
         return GeneratedAnswer(
