@@ -29,7 +29,7 @@
 ### 生成与引用
 
 1. 检索为空或最高重排分低于 `RERANK_SCORE_THRESHOLD` → 直接拒答，不调用 LLM。
-2. 无 LLM Key / `LLM_MODE=extractive` → 拼接 top-3 片段并附引用，`mode=extractive`。
+2. 无 LLM Key / `LLM_MODE=extractive` → 从 top-3 块中选出与问题词重叠最高的句子并逐句附引用，`mode=extractive`。
 3. LLM 流式回答；系统提示硬约束“只可使用 `<context>`、每句标注 `[n]`、证据不足输出 `INSUFFICIENT_EVIDENCE`”。
 4. `citations.validate` 删除越界编号；非拒答但无有效引用时替换为拒答文案并置 `refused=true`。
 

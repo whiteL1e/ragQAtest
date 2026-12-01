@@ -196,6 +196,9 @@ python eval/run_eval.py --limit 5 --no-judge
 
 # 不调用 LLM，使用 extractive 生成
 python eval/run_eval.py --mode extractive
+
+# 在 Docker 栈内运行，报告写入宿主机 data/eval-reports/
+docker compose run --rm --no-deps backend python /corpus/eval/run_eval.py --mode extractive --no-judge --output-dir /app/data/eval-reports
 ```
 
 报告写入 `eval/reports/report-<UTC时间戳>.json|md`，包含总体指标、分题型指标与失败样例。指标定义与数据集构建方法见 [docs/evaluation.md](docs/evaluation.md)。
@@ -231,7 +234,7 @@ pytest -m slow -q
 
 **首次启动很慢？** 需要下载 BGE-M3 与 reranker；CPU 推理首次加载约数十秒。可提前运行一次 `MODEL_WARMUP=true` 的启动，或使用 GPU（`EMBEDDING_DEVICE=cuda`）。
 
-**没有 LLM API Key 能用吗？** 可以。`LLM_MODE=extractive` 或 `LLM_API_KEY` 为空时，系统直接拼接检索片段并附引用，不做自由生成。
+**没有 LLM API Key 能用吗？** 可以。`LLM_MODE=extractive` 或 `LLM_API_KEY` 为空时，系统从检索到的片段里挑选与问题最相关的句子并附引用，不做自由生成。
 
 **上传后检索不到？** 检查 `/api/health` 中 `qdrant` 是否为 `true`，以及入库报告中 `status` 是否为 `indexed`；可调用 `POST /api/documents/{id}/reindex` 重建。
 
