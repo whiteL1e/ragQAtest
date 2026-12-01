@@ -11,7 +11,7 @@
    - Markdown：ATX/Setext 标题构建 `heading_path`，代码块整体保护。
    - PDF：PyMuPDF 逐页提取，移除重复页眉与纯页码行。
 4. 清洗：NFC、统一换行、去控制字符、压缩空行、合并硬换行（代码块与标题除外）。
-5. 分块：目标 500 字、250–700 弹性、80 字重叠且落在句末标点；PDF 不跨页；过短块并入前块。
+5. 分块：目标 500 字、250–700 弹性、80 字重叠且落在句末标点；PDF 不跨页；过短块并入前块，整篇短文保留为单块。
 6. 去重：文件级 SHA-256；文档内 `content_hash` 去重；跨文档重复块保留并计数。
 7. 单个 SQLite 事务写 `documents` 与 `chunks`；SQLite 是唯一事实源。
 8. `IndexPipeline` 批量编码 dense（BGE-M3）与 sparse（jieba + BM25），写入 Qdrant（批量 64、`wait=True`）。

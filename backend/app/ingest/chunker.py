@@ -59,12 +59,15 @@ class Chunker:
 
     def chunk_blocks(self, blocks: list[ParsedBlock]) -> list[ChunkDraft]:
         drafts: list[ChunkDraft] = []
+        first_text_block: tuple[ParsedBlock, str, int] | None = None
         for block in blocks:
             text = block.text.strip("\n")
             if not text.strip():
                 continue
             start_trim = len(block.text) - len(block.text.lstrip("\n"))
             base_offset = block.char_start + start_trim
+            if first_text_block is None:
+                first_text_block = (block, text, base_offset)
             if len(text) <= self.chunk_size * 1.4 and not self._is_code(block, text):
                 self._append_or_merge(drafts, block, text, base_offset)
                 continue
@@ -72,6 +75,9 @@ class Chunker:
                 drafts.append(self._make_draft(drafts, block, text, 0, len(text), base_offset))
                 continue
             self._split_block(drafts, block, text, base_offset)
+        if not drafts and first_text_block is not None:
+            block, text, base_offset = first_text_block
+            drafts.append(self._make_draft(drafts, block, text, 0, len(text), base_offset))
         return drafts
 
     @staticmethod

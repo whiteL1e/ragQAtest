@@ -35,8 +35,14 @@ def test_code_block_kept_whole():
     assert chunks[0].text.startswith("```python")
 
 
-def test_short_block_is_dropped_without_previous():
+def test_short_document_is_kept_as_single_chunk():
     chunks = chunk_document([build_block("太短了。")], chunk_size=500, overlap=80, min_size=80)
+    assert len(chunks) == 1
+    assert chunks[0].text == "太短了。"
+
+
+def test_blank_document_produces_no_chunks():
+    chunks = chunk_document([build_block("   \n  ")], chunk_size=500, overlap=80, min_size=80)
     assert chunks == []
 
 
