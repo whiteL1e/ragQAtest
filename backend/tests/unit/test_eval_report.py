@@ -6,7 +6,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from eval.run_eval import load_dataset, locate_gold_ids, summarize  # noqa: E402
+from eval.run_eval import (  # noqa: E402
+    _sentence_with_citation,
+    load_dataset,
+    locate_gold_ids,
+    summarize,
+)
 
 
 def record(
@@ -70,6 +75,16 @@ def test_dataset_file_has_expected_distribution():
     for row in rows:
         assert row["question"]
         assert row["reference_answer"]
+
+
+def test_sentence_with_citation_handles_spaced_marker():
+    answer = "根据知识库中的相关内容：\n- 项目背景介绍。\n- Kimi K3 总参数量约为 2.8 万亿。 [1]\n"
+    assert _sentence_with_citation(answer, 1) == "Kimi K3 总参数量约为 2.8 万亿。 [1]"
+
+
+def test_sentence_with_citation_handles_inline_marker():
+    answer = "Kimi K3 的总参数量约为 2.8 万亿[1]。"
+    assert _sentence_with_citation(answer, 1) == "Kimi K3 的总参数量约为 2.8 万亿[1]"
 
 
 def test_load_dataset_rejects_missing_fields(tmp_path):

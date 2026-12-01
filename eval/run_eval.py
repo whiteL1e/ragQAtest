@@ -79,11 +79,17 @@ def locate_gold_ids(rows: list[dict], chunks: list[Any]) -> dict[str, list[str]]
 
 
 def _sentence_with_citation(answer: str, index: int) -> str:
-    sentences = re.split(r"(?<=[。！？\n])", answer)
-    marker = f"[{index}]"
-    for sentence in sentences:
-        if marker in sentence:
-            return sentence.strip()
+    """Return the sentence that ends with ``[index]``, marker included."""
+    marker = re.compile(rf"\[{index}\]")
+    boundary = re.compile(r"[。！？!?；;\n]")
+    for match in marker.finditer(answer):
+        prefix = answer[: match.start()]
+        starts = [0, *(item.end() for item in boundary.finditer(prefix))]
+        for start in reversed(starts):
+            candidate = answer[start : match.end()].strip()
+            candidate = re.sub(r"^[-*•]+\s*", "", candidate)
+            if re.sub(r"\[\d+\]", "", candidate).strip():
+                return candidate
     return answer.strip()
 
 
@@ -193,6 +199,7 @@ async def evaluate(
 
     with container.session_factory() as session:
         chunks = list(session.scalars(select(Chunk)))
+    chunk_map = {chunk.id: chunk.text for chunk in chunks}
     gold_map = locate_gold_ids(dataset, chunks)
     rows = dataset[:limit] if limit else dataset
     records: list[dict[str, Any]] = []
@@ -206,25 +213,24 @@ async def evaluate(
         refused = False
         judgments: list[bool] = []
 
-        if row["query_type"] in ANSWER_TYPES:
-            bundle = build_context(result.selected, result.candidates)
-            generated = None
-            async for event in container.generator.generate(
-                row["question"], result, bundle, history
-            ):
-                if event.type == "done" and event.answer is not None:
-                    generated = event.answer
-            if generated is not None:
-                answer_text = generated.text
-                refused = generated.refused
+        bundle = build_context(result.selected, result.candidates)
+        generated = None
+        async for event in container.generator.generate(
+            row["question"], result, bundle, history
+        ):
+            if event.type == "done" and event.answer is not None:
+                generated = event.answer
+        if generated is None:
+            refused = True
+        else:
+            answer_text = generated.text
+            refused = generated.refused
+            if row["query_type"] in ANSWER_TYPES:
                 for citation in generated.citations:
                     sentence = _sentence_with_citation(answer_text, citation.index)
-                    verdict = await judge.judge(
-                        row["question"], sentence, citation.snippet
-                    )
+                    chunk_text = chunk_map.get(citation.chunk_id, citation.snippet)
+                    verdict = await judge.judge(row["question"], sentence, chunk_text)
                     judgments.append(bool(verdict.get("supported")))
-            else:
-                refused = True
 
         records.append(
             {
