@@ -40,6 +40,18 @@ def test_heuristic_resolves_pronoun():
     assert result.query_type == "factoid"
 
 
+def test_heuristic_keeps_independent_question_standalone():
+    history = [{"role": "user", "content": "Kimi K3 有多少参数？"}]
+    result = heuristic_rewrite("双编码器和跨编码器分别适合什么场景？", history)
+    assert result.rewritten_query == "双编码器和跨编码器分别适合什么场景？"
+
+
+def test_heuristic_expands_short_follow_ups():
+    history = [{"role": "user", "content": "HNSW 怎样检索？"}]
+    for question in ("那 ANNOY 呢？", "为什么？", "还有呢？"):
+        assert "HNSW 怎样检索？" in heuristic_rewrite(question, history).rewritten_query
+
+
 def test_heuristic_exact_detection():
     assert heuristic_rewrite('"退款政策"').query_type == "exact"
     assert heuristic_rewrite("文档分块").query_type == "exact"

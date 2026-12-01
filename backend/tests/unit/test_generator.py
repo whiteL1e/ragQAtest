@@ -70,7 +70,11 @@ def test_select_sentences_prefers_query_overlap_and_keeps_order():
 
     text = "项目背景介绍。Kimi K3 总参数量约为 2.8 万亿。发布窗口固定在周二。"
     sentences = split_sentences(text)
-    assert sentences == ["项目背景介绍。", "Kimi K3 总参数量约为 2.8 万亿。", "发布窗口固定在周二。"]
+    assert sentences == [
+        "项目背景介绍。",
+        "Kimi K3 总参数量约为 2.8 万亿。",
+        "发布窗口固定在周二。",
+    ]
     picked = select_sentences("Kimi K3 有多少参数？", sentences, limit=2)
     assert picked == ["Kimi K3 总参数量约为 2.8 万亿。"]
     both = select_sentences("Kimi K3 的发布窗口和参数量？", sentences, limit=2)
@@ -99,9 +103,7 @@ async def test_extractive_picks_answer_sentence_and_cites_each_line(stub_chunk):
     result = RetrievalResult(candidates=[chunk], selected=[chunk], query_type="factoid")
 
     generator = GroundedGenerator(None, score_threshold=0.25, llm_mode="extractive")
-    events = [
-        event async for event in generator.generate("Kimi K3 有多少参数？", result, bundle)
-    ]
+    events = [event async for event in generator.generate("Kimi K3 有多少参数？", result, bundle)]
     answer = events[-1].answer
     assert "2.8 万亿" in answer.text
     bullets = [line for line in answer.text.splitlines() if line.startswith("- ")]
