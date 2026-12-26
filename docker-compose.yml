@@ -31,7 +31,7 @@ services:
       - hf_cache:/models/hf
     depends_on:
       qdrant:
-        condition: service_started
+        condition: service_healthy
 
   frontend:
     build: ./frontend

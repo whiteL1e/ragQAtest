@@ -16,7 +16,7 @@ def make_result(stub_chunk, score=0.9, query_type="factoid"):
 
 
 async def test_normal_generation_has_citation(fake_llm, context_bundle, stub_chunk):
-    generator = GroundedGenerator(fake_llm, score_threshold=0.25)
+    generator = GroundedGenerator(fake_llm, score_threshold=0.25, llm_mode="api")
     events = [
         event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
     ]
@@ -30,13 +30,31 @@ async def test_normal_generation_has_citation(fake_llm, context_bundle, stub_chu
 async def test_insufficient_sentinel_becomes_refusal(context_bundle, stub_chunk):
     from tests.conftest import FakeLLM
 
-    generator = GroundedGenerator(FakeLLM("insufficient"), score_threshold=0.25)
+    generator = GroundedGenerator(FakeLLM("insufficient"), score_threshold=0.25, llm_mode="api")
     events = [
         event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
     ]
     answer = events[-1].answer
     assert answer.refused is True
     assert answer.text == REFUSAL_TEXT
+
+
+async def test_streaming_insufficient_sentinel_does_not_leak(context_bundle, stub_chunk):
+    class SplitSentinelLLM:
+        available = True
+
+        async def stream_chat(self, messages, **kwargs):
+            for token in ("INSUFFICIENT", "_", "EVIDENCE"):
+                yield token
+
+    generator = GroundedGenerator(SplitSentinelLLM(), score_threshold=0.25, llm_mode="api")
+    events = [
+        event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
+    ]
+    deltas = "".join(event.text for event in events if event.type == "delta")
+    assert "INSUFFICIENT" not in deltas
+    assert events[-1].answer.refused is True
+    assert events[-1].answer.text == REFUSAL_TEXT
 
 
 async def test_low_score_refuses_without_calling_llm(context_bundle, stub_chunk):
@@ -113,7 +131,7 @@ async def test_extractive_picks_answer_sentence_and_cites_each_line(stub_chunk):
 async def test_answer_without_citation_is_refused(context_bundle, stub_chunk):
     from tests.conftest import FakeLLM
 
-    generator = GroundedGenerator(FakeLLM("no_citation"), score_threshold=0.25)
+    generator = GroundedGenerator(FakeLLM("no_citation"), score_threshold=0.25, llm_mode="api")
     events = [
         event async for event in generator.generate("问题", make_result(stub_chunk), context_bundle)
     ]
@@ -121,7 +139,7 @@ async def test_answer_without_citation_is_refused(context_bundle, stub_chunk):
 
 
 async def test_chitchat_has_no_citations(context_bundle, stub_chunk, fake_llm):
-    generator = GroundedGenerator(fake_llm, score_threshold=0.25)
+    generator = GroundedGenerator(fake_llm, score_threshold=0.25, llm_mode="api")
     result = RetrievalResult(query_type="chitchat")
     events = [event async for event in generator.generate("你好", result, context_bundle)]
     answer = events[-1].answer

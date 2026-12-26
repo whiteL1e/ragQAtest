@@ -44,9 +44,9 @@ class IngestionPipeline:
         self.session = session
         self.documents = DocumentRepository(session)
         self.chunks = ChunkRepository(session)
-        self.chunk_size = chunk_size or settings.chunk_size
-        self.chunk_overlap = chunk_overlap or settings.chunk_overlap
-        self.chunk_min_size = chunk_min_size or settings.chunk_min_size
+        self.chunk_size = settings.chunk_size if chunk_size is None else chunk_size
+        self.chunk_overlap = settings.chunk_overlap if chunk_overlap is None else chunk_overlap
+        self.chunk_min_size = settings.chunk_min_size if chunk_min_size is None else chunk_min_size
 
     def ingest_file(
         self,
@@ -66,13 +66,16 @@ class IngestionPipeline:
         digest = sha256_bytes(data)
         existing = self.documents.get_by_sha(digest)
         if existing is not None and existing.id != replace_doc_id:
-            return IngestReport(
-                status="duplicate",
-                doc_id=existing.id,
-                chunk_count=existing.chunk_count,
-                filename=filename,
-                warnings=["File already ingested"],
-            )
+            if existing.status == "failed":
+                replace_doc_id = existing.id
+            else:
+                return IngestReport(
+                    status="duplicate",
+                    doc_id=existing.id,
+                    chunk_count=existing.chunk_count,
+                    filename=filename,
+                    warnings=["File already ingested"],
+                )
 
         try:
             if replace_doc_id:

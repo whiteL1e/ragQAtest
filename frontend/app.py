@@ -63,9 +63,10 @@ with st.sidebar:
             "选择会话", options, index=index, format_func=lambda value: titles[value]
         )
         if selected != st.session_state.session_id:
-            st.session_state.session_id = selected
             try:
-                st.session_state.messages = client.messages(selected)
+                loaded_messages = client.messages(selected)
+                st.session_state.session_id = selected
+                st.session_state.messages = loaded_messages
             except Exception as exc:
                 show_error(exc)
         if st.button("删除当前会话", use_container_width=True):
@@ -79,17 +80,24 @@ with st.sidebar:
 
     st.divider()
     st.subheader("文档")
+    flash = st.session_state.pop("upload_flash", None)
+    if flash:
+        level, text = flash
+        getattr(st, level)(text)
     uploaded = st.file_uploader("上传 PDF / Markdown / TXT", type=["pdf", "md", "markdown", "txt"])
     if uploaded is not None and st.button("上传并入库", use_container_width=True):
         try:
             result = client.upload_document(uploaded.name, uploaded.getvalue())
             report = result.get("report", {})
             if report.get("status") == "indexed":
-                st.success(f"已入库 {report.get('chunk_count', 0)} 个分块")
+                st.session_state.upload_flash = (
+                    "success",
+                    f"已入库 {report.get('chunk_count', 0)} 个分块",
+                )
             elif report.get("status") == "duplicate":
-                st.info("文件已存在，已跳过")
+                st.session_state.upload_flash = ("info", "文件已存在，已跳过")
             else:
-                st.error(report.get("error") or "入库失败")
+                st.session_state.upload_flash = ("error", report.get("error") or "入库失败")
             st.rerun()
         except Exception as exc:
             show_error(exc)
@@ -141,6 +149,7 @@ else:
             answer = ""
             citations: list[dict] = []
             refused = False
+            errored = False
             try:
                 for event, data in client.stream_chat(st.session_state.session_id, prompt):
                     if event == "delta":
@@ -151,8 +160,10 @@ else:
                         citations = data.get("citations", [])
                         refused = data.get("refused", False)
                     elif event == "error":
+                        errored = True
                         st.error(f"{data.get('code')}: {data.get('message')}")
-                placeholder.markdown(answer)
+                if answer:
+                    placeholder.markdown(answer)
                 if refused:
                     st.warning("依据不足，已拒答。")
                 if citations:
@@ -162,12 +173,13 @@ else:
                                 f"**[{citation.get('index')}] {citation.get('source_file')} · "
                                 f"{citation.get('page_label')}**\n\n{citation.get('snippet', '')}"
                             )
-                st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": answer,
-                        "citations": citations,
-                    }
-                )
+                if not errored or answer:
+                    st.session_state.messages.append(
+                        {
+                            "role": "assistant",
+                            "content": answer,
+                            "citations": citations,
+                        }
+                    )
             except Exception as exc:
                 show_error(exc)

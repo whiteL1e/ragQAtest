@@ -5,6 +5,10 @@ def test_merges_broken_chinese_lines():
     assert clean_text("你好\n世界") == "你好世界"
 
 
+def test_merges_broken_english_lines_with_space():
+    assert clean_text("hello world\nfrom python") == "hello world from python"
+
+
 def test_does_not_merge_sentences():
     assert clean_text("第一句。\n第二句。") == "第一句。\n第二句。"
 

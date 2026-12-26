@@ -104,13 +104,6 @@ class ChatService:
         except Exception as exc:
             code = exc.code if isinstance(exc, AppError) else "INTERNAL"
             log_event("chat_stream_error", code=code, error=str(exc))
-            self.sessions.add_message(
-                session_id,
-                "assistant",
-                "",
-                citations=[],
-                retrieval={"error": code},
-            )
             yield {
                 "event": "error",
                 "data": {

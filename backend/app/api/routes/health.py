@@ -14,4 +14,4 @@ router = APIRouter(tags=["health"])
 @router.get("/health", response_model=HealthResponse)
 def health(container: ServiceContainer = Depends(get_container)) -> HealthResponse:
     checks = container.health_checks()
-    return HealthResponse(status=container.health_status(), checks=checks)
+    return HealthResponse(status=container.health_status(checks), checks=checks)

@@ -96,8 +96,7 @@ class Chunker:
                 if block.line_end is not None:
                     previous.line_end = block.line_end
                 return
-        if len(text) < self.min_size:
-            return
+        # Keep short blocks instead of silently dropping leading/cross-page sections.
         drafts.append(self._make_draft(drafts, block, text, 0, len(text), base_offset))
 
     def _make_draft(

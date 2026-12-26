@@ -5,8 +5,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
 from app.api.deps import get_container
+from app.core.exceptions import UnsupportedFileError
 from app.schemas.common import DocumentOut, IngestReportOut
 from app.services.container import ServiceContainer
+from app.services.document_service import MAX_UPLOAD_BYTES
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -30,7 +32,14 @@ async def upload_document(
     replace_doc_id: str | None = Form(None),
     container: ServiceContainer = Depends(get_container),
 ) -> dict:
-    data = await file.read()
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(1024 * 1024):
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise UnsupportedFileError("File exceeds the 20MB limit")
+        chunks.append(chunk)
+    data = b"".join(chunks)
     report = container.documents.upload(
         file.filename or "upload", data, replace_doc_id=replace_doc_id
     )

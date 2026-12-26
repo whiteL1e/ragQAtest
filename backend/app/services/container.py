@@ -63,8 +63,9 @@ class ServiceContainer:
         }
         return checks
 
-    def health_status(self) -> str:
-        return "ok" if all(self.health_checks().values()) else "degraded"
+    def health_status(self, checks: dict[str, bool] | None = None) -> str:
+        resolved = self.health_checks() if checks is None else checks
+        return "ok" if all(resolved.values()) else "degraded"
 
     def warmup_async(self) -> None:
         if not self.config.model_warmup:
@@ -75,7 +76,7 @@ class ServiceContainer:
                 if self.embedder is not None:
                     self.embedder.warmup()
                 if self.reranker is not None:
-                    self.reranker.rerank("预热", [])
+                    self.reranker.warmup()
                 log_event("model_warmup_complete")
             except Exception as exc:  # pragma: no cover - network/model dependent
                 log_event("model_warmup_failed", error=str(exc))
@@ -130,7 +131,11 @@ def build_services(
     if bm25 is None:
         bm25 = BM25Encoder()
     if reranker is None:
-        reranker = Reranker(config.reranker_model, config.reranker_device)
+        reranker = Reranker(
+            config.reranker_model,
+            config.reranker_device,
+            hf_endpoint=config.hf_endpoint,
+        )
     if llm is None:
         from app.llm.client import LLMClient
 
