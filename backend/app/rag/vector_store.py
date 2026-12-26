@@ -192,13 +192,22 @@ class QdrantStore:
         )
 
     def scroll_by_doc(self, doc_id: str, limit: int = 1000) -> list[ScoredChunk]:
-        points, _ = self.client.scroll(
-            collection_name=self.collection,
-            scroll_filter=_match_filter({"doc_id": doc_id}),
-            limit=limit,
-            with_payload=True,
-        )
-        return [_to_chunk(point) for point in points]
+        chunks: list[ScoredChunk] = []
+        offset = None
+        scroll_filter = _match_filter({"doc_id": doc_id})
+        while True:
+            points, next_offset = self.client.scroll(
+                collection_name=self.collection,
+                scroll_filter=scroll_filter,
+                limit=limit,
+                offset=offset,
+                with_payload=True,
+            )
+            chunks.extend(_to_chunk(point) for point in points)
+            if next_offset is None or not points:
+                break
+            offset = next_offset
+        return chunks
 
     def count(self) -> int:
         return int(self.client.count(self.collection, exact=True).count)

@@ -24,6 +24,12 @@ def test_settings_env_override(monkeypatch):
     assert config.final_top_k == 3
 
 
+def test_cors_origins_accepts_json_array(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", '["http://a.test", "http://b.test"]')
+    config = Settings(_env_file=None)
+    assert config.cors_origins == ["http://a.test", "http://b.test"]
+
+
 def test_invalid_chunk_overlap_rejected():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, chunk_size=500, chunk_overlap=600)

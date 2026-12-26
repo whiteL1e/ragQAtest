@@ -58,6 +58,19 @@ def test_heuristic_exact_detection():
     assert heuristic_rewrite("文档分块是什么").query_type == "factoid"
 
 
+def test_heuristic_chitchat_and_comparison_boundaries():
+    assert heuristic_rewrite("High availability 怎么实现？").query_type == "factoid"
+    assert heuristic_rewrite("你好，请问 RAG 是什么？").query_type == "factoid"
+    assert heuristic_rewrite("你好！").query_type == "chitchat"
+    assert heuristic_rewrite("“RAG”和“BM25”的区别是什么？").query_type == "comparison"
+
+
+def test_heuristic_avoids_false_referential_expansion():
+    history = [{"role": "user", "content": "Kimi K3 有多少参数？"}]
+    for question in ("应该如何配置参数？", "其他方案有哪些？", "其中有哪些限制？"):
+        assert heuristic_rewrite(question, history).rewritten_query == question
+
+
 def test_parsing_enforces_limits():
     payload = json.dumps(
         {

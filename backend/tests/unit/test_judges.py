@@ -36,3 +36,8 @@ async def test_lexical_fallback_rejects_unrelated():
     judge = CitationJudge(None)
     verdict = await judge.judge("问题", "完全无关的句子内容。", "另一个主题的文本。")
     assert verdict["supported"] is False
+
+
+def test_parse_handles_string_boolean():
+    assert CitationJudge._parse('{"supported": "false", "reason": "no"}')["supported"] is False
+    assert CitationJudge._parse('{"supported": "true", "reason": "yes"}')["supported"] is True

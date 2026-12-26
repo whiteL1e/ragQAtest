@@ -61,7 +61,14 @@ def clean_text(text: str) -> str:
                 and not re.match(r"^\s*(=+|-+)\s*$", line)
             )
             if joinable:
-                merged[-1] = previous + current_stripped
+                join_ascii = (
+                    previous[-1].isascii()
+                    and previous[-1].isalnum()
+                    and current_stripped[0].isascii()
+                    and current_stripped[0].isalnum()
+                )
+                separator = " " if join_ascii else ""
+                merged[-1] = previous + separator + current_stripped
                 continue
         merged.append(line)
 

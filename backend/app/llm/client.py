@@ -37,7 +37,7 @@ class LLMClient:
 
     @property
     def available(self) -> bool:
-        return self.mode == "api" and bool(self.api_key)
+        return self.mode == "api" and bool(self.api_key.strip())
 
     def _client_or_raise(self) -> Any:
         if not self.available:

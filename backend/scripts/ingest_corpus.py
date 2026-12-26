@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
                     report.status = "failed"
                     report.error = str(exc)
                     counts["indexed"] -= 1
+                    counts["chunks"] -= report.chunk_count
                     counts["failed"] += 1
         elif report.status == "duplicate":
             counts["duplicate"] += 1

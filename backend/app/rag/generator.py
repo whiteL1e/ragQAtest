@@ -113,15 +113,25 @@ class GroundedGenerator:
 
         produced = False
         accumulated = ""
+        pending = ""
         try:
             messages = build_answer_messages(question, bundle, history)
             async for delta in self.llm.stream_chat(messages):
-                if INSUFFICIENT_SENTINEL in (accumulated + delta):
-                    accumulated = INSUFFICIENT_SENTINEL
-                    break
-                produced = True
+                candidate = pending + delta
                 accumulated += delta
-                yield GenerationEvent(type="delta", text=delta)
+                if INSUFFICIENT_SENTINEL in accumulated:
+                    accumulated = INSUFFICIENT_SENTINEL
+                    pending = ""
+                    break
+                if INSUFFICIENT_SENTINEL.startswith(candidate.lstrip()):
+                    pending = candidate
+                    continue
+                pending = ""
+                produced = True
+                yield GenerationEvent(type="delta", text=candidate)
+            if pending and accumulated != INSUFFICIENT_SENTINEL:
+                produced = True
+                yield GenerationEvent(type="delta", text=pending)
         except LLMUnavailable:
             answer = self._extractive(bundle, started, question)
             yield GenerationEvent(type="delta", text=answer.text)

@@ -41,6 +41,26 @@ def test_short_document_is_kept_as_single_chunk():
     assert chunks[0].text == "太短了。"
 
 
+def test_short_leading_block_is_not_dropped():
+    long_text = "这是一个足够长的正文句子。" * 20
+    blocks = [
+        build_block("引言短句。", line_start=1, line_end=1),
+        build_block(long_text, line_start=2, line_end=2),
+    ]
+    chunks = chunk_document(blocks, chunk_size=500, overlap=80, min_size=80)
+    assert any("引言短句。" in chunk.text for chunk in chunks)
+
+
+def test_short_pdf_page_block_is_not_dropped():
+    long_text = "这是第一页上的长内容。" * 40
+    blocks = [
+        build_block(long_text, page_no=1, line_start=None, line_end=None),
+        build_block("第二页很短。", page_no=2, line_start=None, line_end=None),
+    ]
+    chunks = chunk_document(blocks, chunk_size=500, overlap=80, min_size=80)
+    assert any(chunk.page_no == 2 and "第二页很短。" in chunk.text for chunk in chunks)
+
+
 def test_blank_document_produces_no_chunks():
     chunks = chunk_document([build_block("   \n  ")], chunk_size=500, overlap=80, min_size=80)
     assert chunks == []

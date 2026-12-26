@@ -50,8 +50,15 @@ class CitationJudge:
             data = json.loads(match.group(0))
         except json.JSONDecodeError:
             return None
+        raw_supported = data.get("supported", False)
+        if isinstance(raw_supported, bool):
+            supported = raw_supported
+        elif isinstance(raw_supported, str):
+            supported = raw_supported.strip().lower() == "true"
+        else:
+            supported = bool(raw_supported)
         return {
-            "supported": bool(data.get("supported", False)),
+            "supported": supported,
             "reason": str(data.get("reason", "")),
         }
 

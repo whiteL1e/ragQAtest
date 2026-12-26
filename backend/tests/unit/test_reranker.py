@@ -31,3 +31,32 @@ def test_empty_candidates_do_not_load_model():
 
     reranker._model = Exploding()
     assert reranker.rerank("q", []) == []
+
+
+def test_rerank_preserves_order_around_zero_and_handles_extreme_logits(stub_chunk):
+    class MixedLogitModel:
+        def predict(self, pairs, batch_size=16):
+            return [-0.1, 0.2, -1000.0]
+
+    reranker = Reranker(model=MixedLogitModel())
+    candidates = [
+        stub_chunk("neg", "负分"),
+        stub_chunk("pos", "正分"),
+        stub_chunk("ext", "极负分"),
+    ]
+    output = reranker.rerank("问题", candidates)
+    assert [item.chunk_id for item in output] == ["pos", "neg", "ext"]
+    assert output[0].score > output[1].score > output[2].score >= 0.0
+
+
+def test_warmup_invokes_model_predict():
+    calls = []
+
+    class RecordingModel:
+        def predict(self, pairs, batch_size=16):
+            calls.append((pairs, batch_size))
+            return [0.0]
+
+    reranker = Reranker(model=RecordingModel())
+    reranker.warmup()
+    assert len(calls) == 1

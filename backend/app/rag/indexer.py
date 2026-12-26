@@ -48,6 +48,9 @@ class IndexPipeline:
                 sparse = self.bm25.embed_documents(texts)
                 written = self.store.upsert_chunks(chunks, dense, sparse)
             except Exception as exc:
+                doc.status = "failed"
+                doc.error = str(exc)
+                session.commit()
                 log_event("index_failed", doc_id=doc_id, error=str(exc))
                 raise IndexErrorApp(f"Indexing failed: {exc}") from exc
             doc.chunk_count = len(chunks)
@@ -59,12 +62,44 @@ class IndexPipeline:
         return written
 
     def reindex_doc(self, doc_id: str) -> int:
-        if self.store is not None:
+        if self.store is None or self.embedder is None or self.bm25 is None:
+            self._refresh_exact()
+            raise IndexErrorApp("Vector index is not available")
+        with self.session_factory() as session:
+            doc = DocumentRepository(session).get(doc_id)
+            if doc is None:
+                raise IndexErrorApp(f"Document not found: {doc_id}")
+            chunks = ChunkRepository(session).list_by_doc(doc_id)
+            if not chunks:
+                try:
+                    self.store.delete_by_doc(doc_id)
+                except Exception as exc:
+                    raise IndexErrorApp(f"Unable to clear old vectors: {exc}") from exc
+                self._refresh_exact()
+                return 0
+            texts = [chunk.text for chunk in chunks]
+            # Encode new vectors before deleting old points so failures keep old index intact.
+            try:
+                dense = self.embedder.encode_documents(texts)
+                sparse = self.bm25.embed_documents(texts)
+            except Exception as exc:
+                log_event("reindex_encode_failed", doc_id=doc_id, error=str(exc))
+                raise IndexErrorApp(f"Indexing failed: {exc}") from exc
             try:
                 self.store.delete_by_doc(doc_id)
+                written = self.store.upsert_chunks(chunks, dense, sparse)
             except Exception as exc:
-                raise IndexErrorApp(f"Unable to clear old vectors: {exc}") from exc
-        return self.index_document(doc_id)
+                doc.status = "failed"
+                doc.error = str(exc)
+                session.commit()
+                raise IndexErrorApp(f"Unable to rebuild vectors: {exc}") from exc
+            doc.chunk_count = len(chunks)
+            doc.status = "indexed"
+            doc.error = None
+            session.commit()
+        self._refresh_exact()
+        log_event("index_complete", doc_id=doc_id, points=written)
+        return written
 
     def delete_document(self, doc_id: str) -> None:
         if self.store is not None:

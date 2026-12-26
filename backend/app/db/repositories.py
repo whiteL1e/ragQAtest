@@ -137,15 +137,22 @@ class MessageRepository:
         return message
 
     def list_by_session(self, session_id: str, limit: int | None = None) -> list[Message]:
+        if limit == 0:
+            return []
+        if limit is not None:
+            stmt = (
+                select(Message)
+                .where(Message.session_id == session_id)
+                .order_by(Message.created_at.desc(), Message.id.desc())
+                .limit(limit)
+            )
+            return list(reversed(list(self.session.scalars(stmt))))
         stmt = (
             select(Message)
             .where(Message.session_id == session_id)
             .order_by(Message.created_at.asc(), Message.id.asc())
         )
-        messages = list(self.session.scalars(stmt))
-        if limit is not None:
-            messages = messages[-limit:]
-        return messages
+        return list(self.session.scalars(stmt))
 
     def count_by_session(self, session_id: str) -> int:
         return int(

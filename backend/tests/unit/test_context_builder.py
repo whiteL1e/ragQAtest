@@ -20,6 +20,15 @@ def test_truncates_to_budget(stub_chunk):
     assert bundle.items
 
 
+def test_budget_prioritizes_higher_scoring_chunks(stub_chunk):
+    selected = [
+        stub_chunk("early", "低分前序块" * 30, score=0.2, chunk_index=0),
+        stub_chunk("late", "高分核心块" * 30, score=0.95, chunk_index=5),
+    ]
+    bundle = build_context(selected, max_chars=260, expand_adjacent=False)
+    assert [item.chunk_id for item in bundle.items] == ["late"]
+
+
 def test_adjacent_expansion(stub_chunk):
     selected = [stub_chunk("a", "主块", chunk_index=5)]
     candidates = [selected[0], stub_chunk("b", "相邻块", chunk_index=6)]

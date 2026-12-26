@@ -260,6 +260,7 @@ async def run(args: argparse.Namespace) -> int:
     container = build_services()
     if args.mode == "extractive":
         container.generator.llm_mode = "extractive"
+        container.rewriter.enabled = False
     judge = CitationJudge(None if args.no_judge else container.llm)
     records = await evaluate(dataset, container, judge, limit=args.limit)
     summary = summarize(records)
@@ -281,11 +282,14 @@ async def run(args: argparse.Namespace) -> int:
     print(f"report: {json_path}")
     print(json.dumps(summary["overall"], ensure_ascii=False, indent=2))
     overall = summary["overall"]
+    refusal_ok = (
+        overall["unanswerable_count"] == 0 or overall["refusal_accuracy"] >= 0.80
+    )
     passed = (
         overall["recall_at_5"] >= 0.80
         and overall["mrr"] >= 0.60
         and overall["citation_precision"] >= 0.85
-        and overall["refusal_accuracy"] >= 0.80
+        and refusal_ok
     )
     return 0 if passed else 1
 

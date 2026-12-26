@@ -12,9 +12,15 @@ from app.llm.prompts import build_rewrite_messages
 _QUOTED = re.compile(r"[\"'“”‘’`]")
 _QUESTION_WORDS = re.compile(r"什么|如何|为什么|哪些|怎么|吗|呢|？|\?|谁|何时|哪里|多少")
 _ALLOWED_TYPES = {"factoid", "comparison", "exact", "chitchat"}
-_REFERENTIAL = re.compile(r"(它|它们|他|她|这个|那个|这些|那些|上述|该|此|其(?!他))")
+_REFERENTIAL = re.compile(
+    r"(它|它们|(?<!其)他|她|这个|那个|这些|那些|上述|(?<!应)该|此(?!前|外)|(?<!尤)其(?!他|中|实))"
+)
 _FOLLOW_UP_PREFIX = re.compile(r"^(那|那么|还有|另外|然后|继续|再)")
 _SHORT_FOLLOW_UP = re.compile(r"^(为什么|为何|怎么|如何|然后呢?|还有呢?|继续)[？?]?$")
+_CHITCHAT = re.compile(
+    r"^(?:你好|您好|嗨|谢谢|在吗|早上好|晚上好|(?:hi|hello)\b)[!！。.~～\s]*$",
+    re.IGNORECASE,
+)
 
 
 def needs_history(question: str) -> bool:
@@ -23,9 +29,7 @@ def needs_history(question: str) -> bool:
     if not text:
         return False
     return bool(
-        _REFERENTIAL.search(text)
-        or _FOLLOW_UP_PREFIX.match(text)
-        or _SHORT_FOLLOW_UP.match(text)
+        _REFERENTIAL.search(text) or _FOLLOW_UP_PREFIX.match(text) or _SHORT_FOLLOW_UP.match(text)
     )
 
 
@@ -43,13 +47,17 @@ def heuristic_rewrite(question: str, history: list[dict[str, str]] | None = None
         if message.get("role") == "user" and message.get("content"):
             previous_user = message["content"].strip()
             break
-    rewritten = f"{previous_user} {question}".strip() if previous_user and needs_history(question) else question
-    if re.match(r"^(你好|您好|hi|hello|嗨|谢谢|在吗|早上好|晚上好)", question, re.IGNORECASE):
+    rewritten = (
+        f"{previous_user} {question}".strip()
+        if previous_user and needs_history(question)
+        else question
+    )
+    if _CHITCHAT.match(question):
         query_type = "chitchat"
-    elif _QUOTED.search(question) or (len(question) <= 12 and not _QUESTION_WORDS.search(question)):
-        query_type = "exact"
     elif any(word in question for word in ("对比", "比较", "区别", "异同")):
         query_type = "comparison"
+    elif _QUOTED.search(question) or (len(question) <= 12 and not _QUESTION_WORDS.search(question)):
+        query_type = "exact"
     else:
         query_type = "factoid"
     return RewriteResult(rewritten_query=rewritten, query_type=query_type)

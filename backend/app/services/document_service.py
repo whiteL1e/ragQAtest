@@ -68,8 +68,7 @@ class DocumentService:
                 report.error = str(exc)
             return report
         except Exception:
-            if target.exists() and target.stat().st_size == 0:
-                target.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
             raise
 
     def list_documents(self) -> list[Document]:
@@ -85,11 +84,13 @@ class DocumentService:
             return doc
 
     def delete(self, doc_id: str) -> None:
+        source_path: str | None = None
         with self.session_factory() as session:
             repo = DocumentRepository(session)
             doc = repo.get(doc_id)
             if doc is None:
                 raise NotFoundError(f"Document not found: {doc_id}")
+            source_path = doc.source_path
         self.indexer.delete_document(doc_id)
         with self.session_factory() as session:
             repo = DocumentRepository(session)
@@ -98,10 +99,17 @@ class DocumentService:
                 raise NotFoundError(f"Document not found: {doc_id}")
             repo.delete(doc)
             session.commit()
+        if source_path:
+            path = Path(source_path)
+            try:
+                if path.resolve().is_relative_to(self.upload_dir.resolve()):
+                    path.unlink(missing_ok=True)
+            except OSError:
+                log_event("upload_cleanup_failed", doc_id=doc_id, path=source_path)
         self.indexer.refresh_exact()
         log_event("document_deleted", doc_id=doc_id)
 
-    def reindex(self, doc_id: str) -> dict[str, int]:
+    def reindex(self, doc_id: str) -> dict[str, str | int]:
         with self.session_factory() as session:
             if DocumentRepository(session).get(doc_id) is None:
                 raise NotFoundError(f"Document not found: {doc_id}")
